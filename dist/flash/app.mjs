@@ -28,6 +28,7 @@ import {
 } from './plan.mjs';
 
 const $ = id => document.getElementById(id);
+const ONLINE_IDENTITY = 'steadkey';
 
 const S3_FILTERS = [
   { usbVendorId: 0x1a86, usbProductId: 0x7523 },
@@ -71,7 +72,7 @@ const I18N = {
     step1Title: 'Select Firmware',
     step1Desc: 'Choose the latest or previous community-signed release, or import local image files.',
     srcOnline: 'Online',
-    srcLocal: 'Local File',
+    srcLocal: 'Local Import',
     labelBoard: 'Board / MCU',
     boardS3Title: 'ESP32-S3 SuperMini',
     boardS3Desc: 'Dual-stack USB + BLE · 4 / 8 MiB · Web Serial',
@@ -80,14 +81,11 @@ const I18N = {
     labelFlash: 'Flash Size',
     flashSizeDescS3: mib => (mib === 4 ? 'Standard SuperMini layout' : 'Expanded Vault partition'),
     flashSizeDescRp: mib => `1 MiB app + ${mib - 1} MiB Vault`,
-    labelVariant: 'USB Identity Variant',
-    variantDescDefault: 'Default open-source USB descriptor',
-    variantDescDisclaimer: 'Personal testing only · disclaimer required',
     optLocalDesc: 'Import your own .bin or .uf2 (supports self-signed)',
     btnClose: 'Got it',
     labelVersion: 'Firmware Version',
-    optLatestTitle: 'Latest Release',
-    optPreviousTitle: 'Previous Release',
+    optLatestTitle: 'Current Version',
+    optPreviousTitle: 'Previous Version',
     releaseSigned: 'SteadKey signed',
     releasedOn: date => `Released ${date}`,
     builtOn: date => `Built ${date}`,
@@ -170,10 +168,9 @@ const I18N = {
     pillUf2Ok: 'UF2 direct write & download',
     pillUf2Warn: 'UF2 download & drag',
     waitingStatus: 'Waiting for action…',
-    noOnlineVersion: 'No signed release available (try "Local File")',
+    noOnlineVersion: 'No signed release available (try "Local Import")',
     noOnlineCombo:
-      'No published build matches this combination yet. You can switch firmware version or use "Local File".',
-    defaultIdentityLabel: 'SteadKey Open-Source Default',
+      'No published build matches this combination yet. You can switch firmware version or use "Local Import".',
     localHintS3:
       'ESP32-S3: Select app <code>.bin</code> for upgrade mode; for full install select <code>bootloader.bin</code>, <code>partition-table.bin</code>, and app <code>.bin</code>. Accepts unsigned or signed images.',
     localHintRp:
@@ -200,16 +197,16 @@ const I18N = {
     statusFail: msg => `Flash failed: ${msg}`,
     statusDlFail: msg => `Download failed: ${msg}`,
     statusManifestErr: msg =>
-      `Could not load manifest.json (${msg}). You can still use "Local File" mode.`,
+      `Could not load manifest.json (${msg}). You can still use "Local Import" mode.`,
     summaryNeedFw: 'Select an available online firmware or import local image files.',
     summaryMismatch: (det, sel) =>
       `Warning: Detected physical flash is ${det} MiB, but ${sel} MiB is selected. Update Flash Size before flashing.`,
-    summaryS3: (mib, modeText, variantName, sigTag, ready) =>
-      `ESP32-S3 ${mib} MiB · ${variantName} · ${sigTag} · ${modeText} · ${ready ? 'Device connected' : 'Not connected'}`,
+    summaryS3: (mib, modeText, firmwareName, sigTag, ready) =>
+      `ESP32-S3 ${mib} MiB · ${firmwareName} · ${sigTag} · ${modeText} · ${ready ? 'Device connected' : 'Not connected'}`,
     modeSummaryFull: 'Full partition flash (bootloader, partition table & app)',
     modeSummaryApp: 'App firmware only (keeps data & BLE pairings)',
-    summaryRp: (mib, variantName, sigTag, drive) =>
-      `RP2350-Zero ${mib} MiB · ${variantName} · ${sigTag} · UF2 ${drive ? `to "${drive}"` : '(select drive or download)'}`,
+    summaryRp: (mib, firmwareName, sigTag, drive) =>
+      `RP2350-Zero ${mib} MiB · ${firmwareName} · ${sigTag} · UF2 ${drive ? `to "${drive}"` : '(select drive or download)'}`,
     confirmFullSigned: mib =>
       `I have reviewed the signing details ("?" button), my board is ESP32-S3 ${mib} MiB, and full partition flash overwrites the bootloader and partition table.`,
     confirmAppSigned:
@@ -294,12 +291,6 @@ const I18N = {
       `Connected to protected ${chip}. Review the security notes, confirm your flash size and signing key, then click Flash Now.`,
     unread: 'Unread',
     rebooting: 'Done (rebooting)',
-    disclaimerDefaultTitle: 'Disclaimer — Personal Testing Only',
-    disclaimerDefaultAgree: 'I have read and agree to these terms. I am using this build solely for personal testing.',
-    disclaimerCancel: 'Cancel',
-    disclaimerConfirm: 'Confirm & Continue',
-    variantAckText: 'Disclaimer acknowledged (personal testing only)',
-    variantAckView: 'Review disclaimer',
   },
   zh: {
     pageTitle: 'SteadKey Web Flasher — 在线刷机工具',
@@ -345,14 +336,11 @@ const I18N = {
     labelFlash: 'Flash 容量',
     flashSizeDescS3: mib => (mib === 4 ? 'SuperMini 标准布局' : '大容量 Vault 分区'),
     flashSizeDescRp: mib => `1 MiB 应用 + ${mib - 1} MiB 数据`,
-    labelVariant: 'USB 身份变体',
-    variantDescDefault: '默认开源 USB 描述符',
-    variantDescDisclaimer: '仅供个人测试 · 需确认免责声明',
     optLocalDesc: '导入自有 .bin / .uf2（支持个人私钥签名版）',
     btnClose: '知道了',
     labelVersion: '固件版本',
-    optLatestTitle: '当前最新版',
-    optPreviousTitle: '上一个发行版',
+    optLatestTitle: '当前版本',
+    optPreviousTitle: '上一个版本',
     releaseSigned: 'SteadKey 社区签名',
     releasedOn: date => `发布于 ${date}`,
     builtOn: date => `构建于 ${date}`,
@@ -436,7 +424,6 @@ const I18N = {
     waitingStatus: '等待操作…',
     noOnlineVersion: '暂无可用在线签名固件（可尝试「本地导入」）',
     noOnlineCombo: '当前组合暂无在线发行固件，可切换版本或「本地导入」。',
-    defaultIdentityLabel: 'SteadKey 开源默认身份',
     localHintS3:
       'ESP32-S3：升级模式选择应用 <code>.bin</code>；首次全分区刷写请同时选择 <code>bootloader.bin</code>、<code>partition-table.bin</code>和应用 <code>.bin</code>。支持未签名或已签名镜像。',
     localHintRp: 'RP2350-Zero：请选择 <code>.uf2</code> 固件文件（自动校验魔数与 RP2350 家族 ID）。',
@@ -463,12 +450,12 @@ const I18N = {
     summaryNeedFw: '请先选择可用的在线版本或导入本地固件。',
     summaryMismatch: (det, sel) =>
       `警告：检测到物理 Flash 为 ${det} MiB，但当前选择的是 ${sel} MiB，请先调整容量后再刷写。`,
-    summaryS3: (mib, modeText, variantName, sigTag, ready) =>
-      `ESP32-S3 ${mib} MiB · ${variantName} · ${sigTag} · ${modeText} · ${ready ? '设备已连接' : '待连接设备'}`,
+    summaryS3: (mib, modeText, firmwareName, sigTag, ready) =>
+      `ESP32-S3 ${mib} MiB · ${firmwareName} · ${sigTag} · ${modeText} · ${ready ? '设备已连接' : '待连接设备'}`,
     modeSummaryFull: '首次全分区刷写（引导程序、分区表与主固件）',
     modeSummaryApp: '仅刷应用固件（保留数据与蓝牙配对）',
-    summaryRp: (mib, variantName, sigTag, drive) =>
-      `RP2350-Zero ${mib} MiB · ${variantName} · ${sigTag} · UF2 ${drive ? `至「${drive}」` : '（选择盘符或下载拖入）'}`,
+    summaryRp: (mib, firmwareName, sigTag, drive) =>
+      `RP2350-Zero ${mib} MiB · ${firmwareName} · ${sigTag} · UF2 ${drive ? `至「${drive}」` : '（选择盘符或下载拖入）'}`,
     confirmFullSigned: mib =>
       `我已查看签名说明（“?” 按钮），确认设备为 ESP32-S3 ${mib} MiB，且全分区刷写会覆盖引导程序和分区表。`,
     confirmAppSigned:
@@ -553,12 +540,6 @@ const I18N = {
       `已连接受保护设备 ${chip}。请阅读上方提示并确认 Flash 容量与签名密钥匹配后，再开始刷机。`,
     unread: '未读出',
     rebooting: '已完成（设备重启中）',
-    disclaimerDefaultTitle: '免责声明 — 仅供个人测试使用',
-    disclaimerDefaultAgree: '我已阅读并同意以上条款，承诺仅将此构建用于个人测试。',
-    disclaimerCancel: '取消',
-    disclaimerConfirm: '确认并继续',
-    variantAckText: '已确认免责声明（仅供个人测试）',
-    variantAckView: '重新查看声明',
   },
 };
 
@@ -587,15 +568,11 @@ const state = {
   source: 'manifest',
   board: 'esp32-s3',
   flashMiB: 4,
-  identity: 'steadkey',
-  lastSafeIdentity: 'steadkey',
   releaseSlot: 'latest',
   version: '',
   s3Mode: 'app_only',
   baudPref: savedBaudPref,
-  manifest: { valid: false, identities: [], releases: [], note: '', rawNote: null },
-  confirmedDisclaimers: new Set(),
-  pendingDisclaimerIdentity: null,
+  manifest: { valid: false, releases: [], note: '', rawNote: null },
   localFiles: [],
   localUf2: null,
   localS3Plan: null,
@@ -609,20 +586,8 @@ const state = {
 
 const t = key => I18N[state.lang][key];
 
-function getIdentityMeta(id) {
-  return state.manifest.identities.find(x => x.id === id) || null;
-}
-
-function identityNeedsDisclaimer(id) {
-  return Boolean(getIdentityMeta(id)?.requires_disclaimer);
-}
-
-function identityConfirmed(id) {
-  return !identityNeedsDisclaimer(id) || state.confirmedDisclaimers.has(id);
-}
-
 function onlineChoices() {
-  return onlineReleaseChoices(state.manifest, { board: state.board, flashMiB: state.flashMiB, identity: state.identity });
+  return onlineReleaseChoices(state.manifest, { board: state.board, flashMiB: state.flashMiB, identity: ONLINE_IDENTITY });
 }
 
 function isEffectiveSigned() {
@@ -635,13 +600,6 @@ function isEffectiveSigned() {
 
 function communityKeyDigestForBoard(board = state.board) {
   return board === 'rp2350-zero' ? COMMUNITY_RP2350_BOOTKEY_HASH : COMMUNITY_S3_PUBKEY_DIGEST;
-}
-
-function localizedLabel(obj, fallback) {
-  if (!obj) return fallback;
-  if (state.lang === 'zh' && obj.label_zh) return obj.label_zh;
-  if (state.lang === 'en' && obj.label_en) return obj.label_en;
-  return obj.label || fallback;
 }
 
 function applyI18nStatic() {
@@ -770,55 +728,6 @@ function renderInlineUnsignedNote() {
   $('unsigned-inline-note').hidden = true;
 }
 
-function openDisclaimerModal(identityId) {
-  const meta = getIdentityMeta(identityId);
-  if (!meta) return;
-  state.pendingDisclaimerIdentity = identityId;
-  const d = meta.disclaimer_i18n?.[state.lang] || meta.disclaimer_i18n?.en || meta.disclaimer_i18n?.zh || {};
-  $('disclaimer-title').textContent = d.title || t('disclaimerDefaultTitle');
-  $('disclaimer-variant-name').textContent = localizedLabel(meta, meta.id);
-
-  const body = $('disclaimer-body');
-  body.innerHTML = '';
-  if (d.summary) {
-    const p = document.createElement('p');
-    p.style.margin = '0';
-    p.textContent = d.summary;
-    body.appendChild(p);
-  }
-  if (Array.isArray(d.points) && d.points.length) {
-    const ul = document.createElement('ul');
-    for (const pt of d.points) {
-      const li = document.createElement('li');
-      li.textContent = pt;
-      ul.appendChild(li);
-    }
-    body.appendChild(ul);
-  }
-
-  $('disclaimer-agree-text').textContent = d.agree || t('disclaimerDefaultAgree');
-  $('disclaimer-cancel').textContent = t('disclaimerCancel');
-  $('disclaimer-confirm').textContent = t('disclaimerConfirm');
-  $('disclaimer-agree').checked = false;
-  $('disclaimer-confirm').disabled = true;
-  $('disclaimer-modal').hidden = false;
-}
-
-function closeDisclaimerModal(accepted) {
-  const pendingId = state.pendingDisclaimerIdentity;
-  state.pendingDisclaimerIdentity = null;
-  $('disclaimer-modal').hidden = true;
-  if (!pendingId) return;
-  if (accepted) {
-    state.confirmedDisclaimers.add(pendingId);
-    state.identity = pendingId;
-  } else if (!state.confirmedDisclaimers.has(pendingId)) {
-    state.identity = state.lastSafeIdentity;
-  }
-  $('confirm-check').checked = false;
-  refreshAll();
-}
-
 function log(line) {
   const ts = new Date().toLocaleTimeString('en-GB', { hour12: false });
   state.logs.push(`[${ts}] ${line}`);
@@ -932,69 +841,7 @@ function renderFlashCards() {
   }
 }
 
-function renderVariantAndReleaseCards() {
-  const ids = state.manifest.identities.length
-    ? state.manifest.identities
-    : [{ id: 'steadkey', label: t('defaultIdentityLabel'), requires_disclaimer: false }];
-
-  if (!ids.some(x => x.id === state.identity)) state.identity = ids[0].id;
-  if (!ids.some(x => x.id === state.lastSafeIdentity)) {
-    state.lastSafeIdentity = ids.find(x => !x.requires_disclaimer)?.id || ids[0].id;
-  }
-
-  const varContainer = $('variant-options');
-  varContainer.innerHTML = '';
-  for (const item of ids) {
-    const label = document.createElement('label');
-    label.className = 'mode-card';
-    const input = document.createElement('input');
-    input.type = 'radio';
-    input.name = 'identity';
-    input.value = item.id;
-    input.checked = state.identity === item.id;
-    input.addEventListener('change', () => {
-      if (!input.checked) return;
-      const nextId = item.id;
-      $('confirm-check').checked = false;
-      if (identityNeedsDisclaimer(nextId) && !state.confirmedDisclaimers.has(nextId)) {
-        openDisclaimerModal(nextId);
-        return;
-      }
-      state.identity = nextId;
-      if (!identityNeedsDisclaimer(nextId)) state.lastSafeIdentity = nextId;
-      refreshAll();
-    });
-    const text = document.createElement('div');
-    const title = document.createElement('div');
-    title.className = 'mode-title';
-    title.textContent = localizedLabel(item, item.id);
-    const desc = document.createElement('div');
-    desc.className = 'mode-desc';
-    desc.textContent = item.requires_disclaimer ? t('variantDescDisclaimer') : t('variantDescDefault');
-    text.append(title, desc);
-    label.append(input, text);
-    varContainer.appendChild(label);
-  }
-
-  const ack = $('variant-ack');
-  if (
-    state.source === 'manifest' &&
-    identityNeedsDisclaimer(state.identity) &&
-    state.confirmedDisclaimers.has(state.identity)
-  ) {
-    ack.hidden = false;
-    ack.innerHTML = '';
-    const span = document.createElement('span');
-    span.textContent = t('variantAckText');
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.textContent = t('variantAckView');
-    btn.addEventListener('click', () => openDisclaimerModal(state.identity));
-    ack.append(span, btn);
-  } else {
-    ack.hidden = true;
-  }
-
+function renderReleaseCards() {
   const choices = onlineChoices();
   const slots = ['latest', 'previous'];
   for (const [i, slot] of slots.entries()) {
@@ -1461,13 +1308,12 @@ function renderLocalMeta() {
 
 function activeFirmwareReady() {
   if (state.source === 'manifest') {
-    if (!identityConfirmed(state.identity)) return false;
     return Boolean(
       state.version &&
         findManifestBuild(state.manifest, {
           board: state.board,
           flashMiB: state.flashMiB,
-          identity: state.identity,
+          identity: ONLINE_IDENTITY,
           version: state.version,
           signed: true,
         }),
@@ -1573,12 +1419,7 @@ function renderSummaryAndButtons() {
   $('btn-pick-rp2350').disabled = state.busy || typeof window.showDirectoryPicker !== 'function';
   $('btn-download-uf2').disabled = state.busy || isS3 || !fwReady;
 
-  const variantName =
-    state.source === 'local'
-      ? state.lang === 'zh'
-        ? '本地文件'
-        : 'Local File'
-      : [localizedLabel(getIdentityMeta(state.identity), state.identity), state.version].filter(Boolean).join(' · ');
+  const firmwareName = state.source === 'local' ? t('srcLocal') : state.version;
 
   if (s3FlashMismatch) {
     $('flash-summary').textContent = t('summaryMismatch')(state.s3Session.detectedFlashMiB, state.flashMiB);
@@ -1586,9 +1427,9 @@ function renderSummaryAndButtons() {
     $('flash-summary').textContent = t('summaryNeedFw');
   } else if (isS3) {
     const modeLabel = state.s3Mode === 'full' ? t('modeSummaryFull') : t('modeSummaryApp');
-    $('flash-summary').textContent = t('summaryS3')(state.flashMiB, modeLabel, variantName, sigTag, Boolean(state.s3Session));
+    $('flash-summary').textContent = t('summaryS3')(state.flashMiB, modeLabel, firmwareName, sigTag, Boolean(state.s3Session));
   } else {
-    $('flash-summary').textContent = t('summaryRp')(state.flashMiB, variantName, sigTag, state.rpDirHandle?.name || '');
+    $('flash-summary').textContent = t('summaryRp')(state.flashMiB, firmwareName, sigTag, state.rpDirHandle?.name || '');
   }
 
   if (isS3 && security?.protectedDevice) {
@@ -1619,7 +1460,7 @@ function refreshAll() {
   updateBrowserBadge();
   renderBoardCards();
   renderFlashCards();
-  renderVariantAndReleaseCards();
+  renderReleaseCards();
   renderInlineUnsignedNote();
   renderManifestNotice();
   renderManifestMeta();
@@ -1638,7 +1479,7 @@ async function loadManifest() {
     if (!parsed.valid) throw new Error(parsed.reason);
     parsed.rawNote = raw.note_i18n ?? null;
     state.manifest = parsed;
-    log(`Loaded manifest.json (${parsed.releases.length} release(s), ${parsed.identities.length} variant(s))`);
+    log(`Loaded manifest.json (${parsed.releases.length} release(s))`);
   } catch (err) {
     const notice = $('manifest-notice');
     notice.textContent = t('statusManifestErr')(err.message);
@@ -1839,7 +1680,7 @@ async function resolveS3Segments() {
   const found = findManifestBuild(state.manifest, {
     board: state.board,
     flashMiB: state.flashMiB,
-    identity: state.identity,
+    identity: ONLINE_IDENTITY,
     version: state.version,
     signed: true,
   });
@@ -1875,7 +1716,7 @@ async function resolveUf2Payload() {
   const found = findManifestBuild(state.manifest, {
     board: state.board,
     flashMiB: state.flashMiB,
-    identity: state.identity,
+    identity: ONLINE_IDENTITY,
     version: state.version,
     signed: true,
   });
@@ -2030,10 +1871,6 @@ async function flashRp2350() {
 
 async function downloadUf2() {
   if (state.busy) return;
-  if (state.source === 'manifest' && !identityConfirmed(state.identity)) {
-    openDisclaimerModal(state.identity);
-    return;
-  }
   try {
     const { name, data } = await resolveUf2Payload();
     const blob = new Blob([data], { type: 'application/octet-stream' });
@@ -2083,10 +1920,6 @@ async function handleLocalFiles(fileList) {
 
 async function startFlash() {
   if (state.busy) return;
-  if (state.source === 'manifest' && !identityConfirmed(state.identity)) {
-    openDisclaimerModal(state.identity);
-    return;
-  }
   state.busy = true;
   renderSummaryAndButtons();
   const guard = e => {
@@ -2207,17 +2040,9 @@ function bindEvents() {
     if (e.target === $('info-modal')) closeInfoModal();
   });
 
-  $('disclaimer-agree').addEventListener('change', e => {
-    $('disclaimer-confirm').disabled = !e.target.checked;
-  });
-  $('disclaimer-cancel').addEventListener('click', () => closeDisclaimerModal(false));
-  $('disclaimer-confirm').addEventListener('click', () => {
-    if ($('disclaimer-agree').checked) closeDisclaimerModal(true);
-  });
   document.addEventListener('keydown', e => {
     if (e.key === 'Escape') {
       if (!$('info-modal').hidden) closeInfoModal();
-      else if (!$('disclaimer-modal').hidden) closeDisclaimerModal(false);
     }
   });
 
