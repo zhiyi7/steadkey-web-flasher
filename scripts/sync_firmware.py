@@ -64,11 +64,12 @@ def sync_release(dl, out, tag):
     return {"version": tag, "channel": "stable", "commit": rm["commit"], "builds": builds}, rm["built_at_utc"]
 
 
-def build_manifest(out, downloaded, tags):
+def build_manifest(out, downloaded, tags, published_dates):
     releases = []
     updated_at = None
     for tag in tags:
         release, built_at = sync_release(downloaded / tag, out, tag)
+        release["published_at_utc"] = published_dates[tag]
         releases.append(release)
         if updated_at is None:
             updated_at = built_at
@@ -98,7 +99,7 @@ def main():
     args = parser.parse_args()
     releases = json.loads(subprocess.check_output([
         "gh", "release", "list", "--repo", REPO, "--limit", "100",
-        "--exclude-drafts", "--exclude-pre-releases", "--json", "tagName,isLatest",
+        "--exclude-drafts", "--exclude-pre-releases", "--json", "tagName,isLatest,publishedAt",
     ], text=True))
     tags = selected_tags(releases)
     if not tags:
@@ -110,7 +111,8 @@ def main():
         subprocess.run(["gh", "release", "download", tag, "--repo", REPO,
                         "--dir", str(dl), "--pattern", "release-manifest.json",
                         "--pattern", "*-signed*"], check=True)
-    manifest = build_manifest(args.output, args.download_dir, tags)
+    published_dates = {r["tagName"]: r["publishedAt"] for r in releases if r["tagName"] in tags}
+    manifest = build_manifest(args.output, args.download_dir, tags, published_dates)
     shutil.copy2("firmware-headers", args.output / "_headers")
     (args.output / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
     print(f"Synced signed firmware releases: {', '.join(tags)}.")

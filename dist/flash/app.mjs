@@ -88,6 +88,9 @@ const I18N = {
     labelVersion: 'Firmware Version',
     optLatestTitle: 'Latest Release',
     optPreviousTitle: 'Previous Release',
+    releaseSigned: 'SteadKey signed',
+    releasedOn: date => `Released ${date}`,
+    builtOn: date => `Built ${date}`,
     recommended: 'Recommended',
     versionUnavailable: 'No release available',
     versionBoardUnavailable: 'Unavailable for this board',
@@ -350,6 +353,9 @@ const I18N = {
     labelVersion: '固件版本',
     optLatestTitle: '当前最新版',
     optPreviousTitle: '上一个发行版',
+    releaseSigned: 'SteadKey 社区签名',
+    releasedOn: date => `发布于 ${date}`,
+    builtOn: date => `构建于 ${date}`,
     recommended: '推荐',
     versionUnavailable: '暂无发行版',
     versionBoardUnavailable: '该板型暂无固件',
@@ -998,10 +1004,16 @@ function renderVariantAndReleaseCards() {
     radio.disabled = !choice?.match;
     card.classList.toggle('is-disabled', radio.disabled);
     radio.checked = state.source === 'manifest' && state.releaseSlot === slot;
-    const text = choice?.match
-      ? formatCompactBuildMeta(choice.match)
-      : choice ? `${choice.release.version} · ${t('versionBoardUnavailable')}` : t('versionUnavailable');
-    $('meta-' + slot).textContent = text;
+    const version = $('version-' + slot);
+    version.textContent = choice?.release.version || t('versionUnavailable');
+    const date = $('date-' + slot);
+    const timestamp = choice?.release.published_at_utc || choice?.match?.build.built_at_utc;
+    const dateText = formatReleaseDate(timestamp);
+    date.textContent = choice && !choice.match
+      ? t('versionBoardUnavailable')
+      : dateText ? (choice.release.published_at_utc ? t('releasedOn') : t('builtOn'))(dateText) : '';
+    date.hidden = !date.textContent;
+    $('signing-' + slot).hidden = !choice?.match;
   }
   $('card-local').querySelector('input').checked = state.source === 'local';
   const selected = choices[slots.indexOf(state.releaseSlot)];
@@ -1027,15 +1039,15 @@ function renderManifestNotice() {
   }
 }
 
-function formatCompactBuildMeta(found) {
-  if (!found) return '';
-  const { release, build } = found;
-  const datePart = build.built_at_utc ? build.built_at_utc.slice(0, 10) : '';
-  const commitPart = release.commit ? release.commit.slice(0, 7) : '';
-  const filesPart = Array.isArray(build.files)
-    ? (state.lang === 'zh' ? `${build.files.length} 文件` : `${build.files.length} file${build.files.length > 1 ? 's' : ''}`)
-    : '';
-  return [release.version, commitPart, datePart, filesPart].filter(Boolean).join(' · ');
+function formatReleaseDate(timestamp) {
+  if (!timestamp) return '';
+  const date = new Date(timestamp);
+  if (!Number.isFinite(date.getTime())) return '';
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en', {
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'shortOffset',
+  }).formatToParts(date).filter(p => p.type !== 'literal').map(p => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute} (${parts.timeZoneName})`;
 }
 
 function renderManifestMeta() {

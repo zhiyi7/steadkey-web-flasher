@@ -51,8 +51,10 @@ class SyncFirmwareTest(unittest.TestCase):
             root = Path(tmp)
             self.populate(root / "dl", "v1.2.1", False)
             self.populate(root / "dl", "v1.2.0", True)
-            manifest = build_manifest(root / "out", root / "dl", ["v1.2.1", "v1.2.0"])
+            published = {"v1.2.1": "2027-01-01T05:49:40Z", "v1.2.0": "2026-12-31T22:48:41Z"}
+            manifest = build_manifest(root / "out", root / "dl", ["v1.2.1", "v1.2.0"], published)
             self.assertEqual([r["version"] for r in manifest["releases"]], ["v1.2.1", "v1.2.0"])
+            self.assertEqual([r["published_at_utc"] for r in manifest["releases"]], list(published.values()))
             for release in manifest["releases"]:
                 self.assertEqual(len(release["builds"]), 4)
                 self.assertTrue(all(b["signed"] is True for b in release["builds"]))
@@ -61,7 +63,7 @@ class SyncFirmwareTest(unittest.TestCase):
             first = next((root / "dl" / "v1.2.0").glob("*-signed-*"))
             first.write_bytes(b"bad")
             with self.assertRaisesRegex(ValueError, "SHA-256 mismatch"):
-                build_manifest(root / "out", root / "dl", ["v1.2.1", "v1.2.0"])
+                build_manifest(root / "out", root / "dl", ["v1.2.1", "v1.2.0"], published)
 
 
 if __name__ == "__main__":

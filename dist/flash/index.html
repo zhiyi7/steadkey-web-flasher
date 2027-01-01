@@ -77,19 +77,23 @@
         <div class="choice-group">
           <div class="mode-label" data-i18n="labelVersion">Firmware Version</div>
           <div class="mode-options mode-options-build" id="release-options">
-            <label class="mode-card mode-card-has-info" id="card-latest">
+            <label class="mode-card mode-card-has-info release-card" id="card-latest">
               <input type="radio" name="release" value="latest" checked />
               <div class="mode-card-body">
                 <div class="mode-title"><span data-i18n="optLatestTitle">Latest Release</span> <span class="recommended-badge" data-i18n="recommended">Recommended</span></div>
-                <div class="mode-desc" id="meta-latest"></div>
+                <div class="release-version" id="version-latest"></div>
+                <div class="release-date" id="date-latest" hidden></div>
+                <div class="release-signing" id="signing-latest" data-i18n="releaseSigned" hidden>SteadKey signed</div>
               </div>
               <button type="button" class="info-icon info-icon-help" id="btn-info-signed" aria-label="About SteadKey Signed build" title="Security &amp; key custody details">?</button>
             </label>
-            <label class="mode-card" id="card-previous">
+            <label class="mode-card release-card" id="card-previous">
               <input type="radio" name="release" value="previous" />
               <div class="mode-card-body">
                 <div class="mode-title" data-i18n="optPreviousTitle">Previous Release</div>
-                <div class="mode-desc" id="meta-previous"></div>
+                <div class="release-version" id="version-previous"></div>
+                <div class="release-date" id="date-previous" hidden></div>
+                <div class="release-signing" id="signing-previous" data-i18n="releaseSigned" hidden>SteadKey signed</div>
               </div>
             </label>
             <label class="mode-card" id="card-local">
