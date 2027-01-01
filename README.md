@@ -17,9 +17,10 @@ A public Cloudflare Worker serves both the SteadKey **Web Manager** (`/manage/`)
 | **ESP32-S3 SuperMini** | `4 MiB` / `8 MiB` | Web Serial (`esptool-js`) — **Full Partition Flash** (first time) or **App Firmware Only** (keeps Vault & BLE pairings) |
 | **RP2350-Zero** | `2 MiB` / `4 MiB` | Direct UF2 write (Chrome/Edge File System Access API) or download & drag onto the `RP2350` BOOTSEL drive |
 
-## Build Types: Community-Signed vs Unsigned
+## Firmware Versions
 
-### 1. SteadKey Signed (Community Key)
+### Community-signed releases
+The flasher offers the latest (recommended) and immediately previous stable releases. All official online firmware is community-signed.
 Built automatically from open-source `zhiyi7/steadkey` commits in GitHub Actions and signed with dedicated community signing keys (public keys in [`keys/`](./keys/)).
 
 - **What it guarantees**
@@ -35,29 +36,29 @@ Built automatically from open-source `zhiyi7/steadkey` commits in GitHub Actions
   - Holding the signing key gives **zero** remote access to your hardware, Vault records, passkeys, OATH secrets, or PINs. SteadKey has no cloud backend, no telemetry, and no auto-update mechanism.
   - **Honest caveat:** If you later voluntarily download and flash a future malicious update signed by that key, that code could access device data once executed. You can always audit the source, verify builds, or sign with your own key.
 
-### 2. Unsigned (Testing Only)
-Provided strictly for testing and evaluation on development boards **without hardware protection enabled**. Do **not** store real credentials, passkeys, or sensitive data on unsigned builds. No security warranty or authenticity guarantee is provided.
+### Local firmware
+Import local signed firmware or an unsigned developer test image. Unsigned firmware cannot boot protected boards and must not be used for real credentials. On ESP32-S3, use full partition flash for first installation or a change in signing key/type on an unprotected board; app-only flashing requires the existing bootloader to trust the app signature. Export an encrypted backup and check release notes before switching versions.
 
 ## ESP32-S3 Flashing Modes
 
 | Difference | Full Partition Flash (First Time) | App Firmware Only (Update) |
 | --- | --- | --- |
-| When to use | Brand-new boards, migrating from other firmware, or rebuilding a mismatched layout | Boards already running the matching SteadKey layout that just need a firmware update |
+| When to use | Brand-new boards, migrating from other firmware or a different signing key/type on unprotected hardware, or rebuilding a mismatched layout | Boards already using the matching SteadKey layout and bootloader signing key, with a compatible data format |
 | Regions written | `bootloader` + `partition-table` + `app` | `app` partition only (`0x010000`) |
 | Partition table | Newly written / overwritten | Verified via MD5 only — never modified |
-| Vault & BLE pairings | Old data from another layout becomes unusable | Preserved untouched |
+| Vault & BLE pairings | Old data from another layout becomes unusable | Not erased; usable when data format is compatible |
 
 ## Automation Architecture (Release → Sync → Deploy)
 
 Firmware and the web UI deploy independently. The browser still uses the portal's origin: `steadkey` routes `/manifest.json` and `/firmware/*` to the private `steadkey-firmware` Worker via a Cloudflare service binding. All other files come from the web Worker.
 
 1. Push a version tag (e.g. `v0.1.4`) to **`zhiyi7/steadkey`**.
-   - Its `release.yml` workflow builds all 8 open-source targets (`ESP32-S3 4/8 MiB` × signed/unsigned + `RP2350-Zero 2/4 MiB` × signed/unsigned) using the tag as `PROJECT_VER`.
+   - Its `release.yml` workflow builds all four community-signed targets (`ESP32-S3 4/8 MiB` and `RP2350-Zero 2/4 MiB`) using the tag as `PROJECT_VER`.
    - Signs community builds using `STEADKEY_COMMUNITY_S3_SIGNING_KEY` and `STEADKEY_COMMUNITY_RP2350_SIGNING_KEY` stored in `zhiyi7/steadkey` Actions Secrets.
    - Publishes all binaries + `release-manifest.json` to **`zhiyi7/steadkey` GitHub Releases**.
    - Sends a `repository_dispatch` (`steadkey-release`) event to `zhiyi7/steadkey-web-flasher` (when `FLASHER_DISPATCH_TOKEN` is set in `zhiyi7/steadkey`).
 2. **`zhiyi7/steadkey-web-flasher`** runs [`.github/workflows/sync-and-deploy.yml`](./.github/workflows/sync-and-deploy.yml) (triggered only by `repository_dispatch` from `zhiyi7/steadkey` or manual `workflow_dispatch` — never by ordinary `push` to `main`):
-   - Verifies every asset against `release-manifest.json`, stages binaries and the generated manifest under `.firmware-assets/`, and deploys them together via `wrangler deploy --config wrangler.firmware.jsonc`.
+   - Selects the latest and immediately preceding stable releases, verifies all signed assets against their `release-manifest.json`, stages binaries and the generated manifest under `.firmware-assets/`, and deploys them together via `wrangler deploy --config wrangler.firmware.jsonc`.
    - Leaves the current firmware deployment untouched when no upstream Release exists. Publish a new tag for new firmware bytes rather than replacing a published tag's files.
 3. A UI change on `main` (or a `repository_dispatch` event `steadkey-web-updated` sent automatically by `zhiyi7/steadkey` when `web/**` changes on `main`) runs [Deploy Web Portal (Flasher + Manager)](.github/workflows/deploy-web.yml). It fetches `web/` from `zhiyi7/steadkey`, stages runtime files into `dist/manage/` via `scripts/sync_manage.py` (ignored by Git), runs tests, and deploys only `steadkey`; it neither downloads nor uploads any firmware. `dist/.assetsignore` also excludes any locally staged manifest and firmware from manual UI deployments.
 

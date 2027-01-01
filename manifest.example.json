@@ -3,8 +3,8 @@
   "updated_at": null,
   "default_channel": "stable",
   "note_i18n": {
-    "en": "Latest unsigned test builds. Testing only — no security guarantee.",
-    "zh": "最新无签名测试版。仅供测试使用，不提供任何安全保证。"
+    "en": "Community-signed firmware. The latest release is recommended.",
+    "zh": "社区签名固件，推荐使用最新发行版。"
   },
   "identities": [
     {
@@ -12,7 +12,7 @@
       "label": "SteadKey Open-Source Default",
       "label_en": "SteadKey Open-Source Default",
       "label_zh": "SteadKey 开源默认身份",
-      "description": "Default open-source USB identity (unsigned test build)."
+      "description": "Default open-source USB identity."
     }
   ],
   "releases": []

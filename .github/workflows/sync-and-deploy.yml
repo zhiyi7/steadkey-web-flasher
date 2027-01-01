@@ -4,11 +4,6 @@ on:
   repository_dispatch:
     types: [steadkey-release]
   workflow_dispatch:
-    inputs:
-      tag:
-        description: "SteadKey release tag to sync (leave empty for latest)"
-        required: false
-        default: ""
 
 permissions:
   contents: read
@@ -17,103 +12,25 @@ concurrency: steadkey-firmware-production
 
 jobs:
   sync-and-deploy:
-    name: Sync SteadKey Release & Deploy
+    name: Sync SteadKey Releases & Deploy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Determine release tag
-        id: rel
+      - name: Download and verify latest and previous signed releases
+        id: sync
         env:
           GH_TOKEN: ${{ github.token }}
-          DISPATCH_TAG: ${{ github.event.client_payload.tag }}
-          INPUT_TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
-          TAG="${INPUT_TAG:-${DISPATCH_TAG:-}}"
-          if [ -z "$TAG" ]; then
-            TAG="$(gh release view --repo zhiyi7/steadkey --json tagName -q '.tagName' 2>/dev/null || true)"
+          python3 -B -m unittest discover -s tests -p '*_test.py'
+          python3 scripts/sync_firmware.py
+          if [ -f .firmware-assets/manifest.json ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
           fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          if [ -z "$TAG" ]; then
-            echo "No release published in zhiyi7/steadkey yet; skipping deploy so live assets are never overwritten with an empty manifest."
-          else
-            echo "Syncing SteadKey release: $TAG"
-          fi
-
-      - name: Download release assets & build firmware manifest
-        if: steps.rel.outputs.tag != ''
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.rel.outputs.tag }}
-        run: |
-          set -euo pipefail
-          mkdir -p release-dl .firmware-assets
-          cp firmware-headers .firmware-assets/_headers
-          gh release download "$TAG" --repo zhiyi7/steadkey --dir release-dl
-          python3 - <<'PY'
-          import hashlib, json, shutil
-          from pathlib import Path
-
-          dl = Path("release-dl")
-          out = Path(".firmware-assets")
-          rm = json.loads((dl / "release-manifest.json").read_text())
-          version = rm["version"]
-          fw = out / "firmware" / version
-          fw.mkdir(parents=True, exist_ok=True)
-
-          builds = []
-          for b in rm["builds"]:
-              files = []
-              for f in b["files"]:
-                  src = dl / f["name"]
-                  data = src.read_bytes()
-                  actual = hashlib.sha256(data).hexdigest()
-                  assert actual == f["sha256"].lower(), f"SHA-256 mismatch for {f['name']}"
-                  shutil.copy2(src, fw / f["name"])
-                  entry = {
-                      "role": f["role"],
-                      "name": f["name"],
-                      "url": f"./firmware/{version}/{f['name']}",
-                      "sha256": f["sha256"],
-                  }
-                  if "address" in f:
-                      entry["address"] = f["address"]
-                  files.append(entry)
-              builds.append({**b, "files": files})
-
-          manifest = {
-              "schema_version": 1,
-              "updated_at": rm["built_at_utc"],
-              "default_channel": rm.get("channel", "stable"),
-              "note_i18n": {
-                  "en": f"Latest SteadKey release {version} synced from GitHub Releases (community-signed and unsigned test options).",
-                  "zh": f"已从 GitHub Releases 自动同步 SteadKey {version}（含社区签名版与无签名测试版）。"
-              },
-              "identities": [
-                  {
-                      "id": "steadkey",
-                      "label": "SteadKey Open-Source Default",
-                      "label_en": "SteadKey Open-Source Default",
-                      "label_zh": "SteadKey 开源默认身份",
-                      "requires_disclaimer": False
-                  }
-              ],
-              "releases": [
-                  {
-                      "version": version,
-                      "channel": rm.get("channel", "stable"),
-                      "commit": rm["commit"],
-                      "builds": builds,
-                  }
-              ],
-          }
-          (out / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n")
-          print(f"Synced {version} with {len(builds)} build(s).")
-          PY
 
       - name: Deploy firmware only
-        if: steps.rel.outputs.tag != ''
+        if: steps.sync.outputs.ready == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

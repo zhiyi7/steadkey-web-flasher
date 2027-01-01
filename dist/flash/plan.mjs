@@ -626,9 +626,22 @@ export function findManifestBuild(manifest, { board, flashMiB, identity, version
       b.board === board &&
       Number(b.flash_mib) === Number(flashMiB) &&
       b.identity === identity &&
-      (signed === undefined || Boolean(b.signed) === Boolean(signed)),
+      (signed === undefined || b.signed === signed),
   );
   return build ? { release, build } : null;
+}
+
+// Manifest order is the sync workflow's stable release order: latest, previous.
+export function onlineReleaseChoices(manifest, { board, flashMiB, identity }) {
+  const seen = new Set();
+  return manifest.releases.filter(r => {
+    if (seen.has(r.version) || !r.builds.some(b => b.signed === true)) return false;
+    seen.add(r.version);
+    return true;
+  }).slice(0, 2).map(release => ({
+    release,
+    match: findManifestBuild(manifest, { board, flashMiB, identity, version: release.version, signed: true }),
+  }));
 }
 
 export function classifyRomSecurity(info, secureMode, stub) {

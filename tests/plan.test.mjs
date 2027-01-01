@@ -16,6 +16,7 @@ import {
   inspectEspAppImage,
   inspectUf2,
   normalizeMd5Digest,
+  onlineReleaseChoices,
   parseFlashSizeString,
   s3FlashLayout,
   supportedROM,
@@ -223,6 +224,26 @@ test('manifest validation and lookup work cleanly', () => {
   assert.ok(findManifestBuild(m, { board: 'esp32-s3', flashMiB: 4, identity: 'steadkey', version: 'v0.1.0', signed: false }));
   assert.equal(findManifestBuild(m, { board: 'esp32-s3', flashMiB: 4, identity: 'steadkey', version: 'v0.1.0', signed: true }), null);
   assert.equal(findManifestBuild(m, { board: 'esp32-s3', flashMiB: 8, identity: 'steadkey', version: 'v0.1.0' }), null);
+});
+
+test('online version selection uses only signed builds from latest and immediately previous releases', () => {
+  const build = (signed, flash_mib = 4) => ({
+    board: 'esp32-s3', flash_mib, identity: 'steadkey', signed,
+    files: [{ role: 'app', address: 0x10000 }],
+  });
+  const manifest = validateManifest({ schema_version: 1, releases: [
+    { version: 'v1.2.1', builds: [build(false), build(true), build(true, 8)] },
+    { version: 'v1.2.0', builds: [build(true), build(false, 8)] },
+    { version: 'v1.1.0', builds: [build(true, 8)] },
+  ] });
+  const choices = onlineReleaseChoices(manifest, { board: 'esp32-s3', flashMiB: 4, identity: 'steadkey' });
+  assert.deepEqual(choices.map(c => c.release.version), ['v1.2.1', 'v1.2.0']);
+  assert.ok(choices.every(c => c.match.build.signed === true));
+  const larger = onlineReleaseChoices(manifest, { board: 'esp32-s3', flashMiB: 8, identity: 'steadkey' });
+  assert.equal(larger[0].match.build.flash_mib, 8);
+  assert.equal(larger[1].match, null); // must not fall back to an unsigned or third release
+  const missing = onlineReleaseChoices({ releases: [] }, { board: 'esp32-s3', flashMiB: 4, identity: 'steadkey' });
+  assert.deepEqual(missing, []);
 });
 
 test('ROM safety and flash helpers behave as expected', () => {

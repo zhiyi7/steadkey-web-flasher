@@ -1138,3 +1138,19 @@ code {
   .mode-options, .mode-options-build, .signed-grid { grid-template-columns: 1fr; }
   .card-head { flex-wrap: wrap; }
 }
+
+
+.recommended-badge {
+  display: inline-block;
+  margin-left: .25em;
+  padding: 2px 7px;
+  border: 1px solid var(--ok-ink);
+  border-radius: 999px;
+  background: var(--ok-bg);
+  color: var(--ok-ink);
+  font-size: .7em;
+  font-weight: 700;
+  line-height: 1.2;
+  vertical-align: middle;
+}
+#release-note[hidden] { display: none; }

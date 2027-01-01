@@ -17,6 +17,7 @@ import {
   inspectUf2,
   isRetryableSerialError,
   normalizeMd5Digest,
+  onlineReleaseChoices,
   parseFlashSizeString,
   rejectedFlashData,
   s3FlashLayout,
@@ -40,10 +41,6 @@ const I18N = {
     manageLink: 'Manage Device',
     flasherRepoLink: 'Flasher Repo',
     githubLink: 'SteadKey Source',
-    unsignedTitle: 'Unsigned Firmware — Testing Only · No Security Guarantee',
-    unsignedDesc:
-      'Unsigned builds are provided strictly for testing and evaluation on development boards without hardware protection enabled. Do <strong>not</strong> use unsigned firmware to store real credentials, passkeys, or sensitive data. No security warranty or authenticity guarantee is provided.',
-    unsignedSub: 'Read before using an unsigned build',
     unsignedInline:
       'Reminder: Unsigned firmware is for testing only and provides NO security guarantee.',
     signedTitle: 'SteadKey Signed — Security & Key Custody',
@@ -72,7 +69,7 @@ const I18N = {
     heroDesc:
       'No ESP-IDF, Pico SDK, or Python required. Pick your board and flash size, connect in download mode, and flash directly from your browser.',
     step1Title: 'Select Firmware',
-    step1Desc: 'Choose a published community-signed or unsigned build, or import local image files.',
+    step1Desc: 'Choose the latest or previous community-signed release, or import local image files.',
     srcOnline: 'Online',
     srcLocal: 'Local File',
     labelBoard: 'Board / MCU',
@@ -86,39 +83,40 @@ const I18N = {
     labelVariant: 'USB Identity Variant',
     variantDescDefault: 'Default open-source USB descriptor',
     variantDescDisclaimer: 'Personal testing only · disclaimer required',
-    labelSigning: 'Build Type',
-    optSignedTitle: 'SteadKey Signed',
-    optSignedDesc: 'Community key · verifiable origin & integrity',
-    optSignedUnavailableDesc: 'Not available for this variant',
-    optUnsignedTitle: 'Unsigned',
-    optUnsignedDesc: 'Testing only · no security guarantee',
     optLocalDesc: 'Import your own .bin or .uf2 (supports self-signed)',
     btnClose: 'Got it',
     labelVersion: 'Firmware Version',
+    optLatestTitle: 'Latest Release',
+    optPreviousTitle: 'Previous Release',
+    recommended: 'Recommended',
+    versionUnavailable: 'No release available',
+    versionBoardUnavailable: 'Unavailable for this board',
+    versionBackupNote: 'Export an encrypted backup before changing versions. A matching partition layout does not guarantee compatible stored data.',
+    releaseNotes: 'Release notes',
     s3ModeLabel: 'Flash Mode (ESP32-S3) — Choose Carefully',
     modeFullTitle: 'Full Partition Flash (First Time)',
     modeFullDesc:
-      'Creates/overwrites the entire layout: bootloader, partition table, and app. Required for blank or non-SteadKey boards.',
-    modeAppTitle: 'App Firmware Only (Update & Keep Data)',
+      'Writes the bootloader, partition table, and app. Required for blank boards, other firmware, or switching signing key/type on unprotected hardware.',
+    modeAppTitle: 'App Firmware Only (Update)',
     modeAppDesc:
-      'Checks the installed layout first, then updates ONLY the main firmware. Keeps saved credentials, settings, and Bluetooth pairings.',
+      'Checks the layout, then updates only the app. Requires a matching bootloader signing key and compatible stored data.',
     cmpColItem: 'Difference',
     cmpColFull: 'Full Partition Flash (First Time)',
     cmpColApp: 'App Firmware Only (Update)',
     cmpRowUse: 'When to use',
-    cmpFullUse: 'Brand-new boards, migrating from other firmware, or rebuilding a broken/mismatched partition layout.',
-    cmpAppUse: 'Boards already running the matching SteadKey layout that just need a firmware update.',
+    cmpFullUse: 'Brand-new boards, migrating from other firmware, changing signing key/type, or rebuilding a broken/mismatched partition layout.',
+    cmpAppUse: 'Boards already running the matching SteadKey layout and bootloader signing key that only need a compatible firmware update.',
     cmpRowWrite: 'Regions written',
     cmpRowTable: 'Partition table',
     cmpFullTable: 'Newly written or rebuilt to match the SteadKey layout.',
     cmpAppTable: 'Verified only — never modified. Stops safely if the layout does not match.',
     cmpRowData: 'Saved data & pairings',
     cmpFullData: 'Old data from a different layout cannot be reused; switching layouts requires resetting storage separately.',
-    cmpAppData: 'Fully preserved (passwords, passkeys, settings, and Bluetooth pairings are untouched).',
+    cmpAppData: 'Data partitions are not erased; existing data remains usable when its format is compatible.',
     modeFullModalSub: 'Writes bootloader, partition table, and main app firmware.',
     modeFullModalWhat: 'Sets up or rebuilds the complete SteadKey layout on ESP32-S3.',
     modeFullModalWrite: 'Bootloader, partition table, and main app firmware',
-    modeAppModalSub: 'Updates only the main app firmware while keeping data.',
+    modeAppModalSub: 'Updates only the main app firmware; does not erase data partitions.',
     modeAppModalWhat: 'Replaces only the main app firmware without touching saved credentials, settings, or Bluetooth pairings.',
     modeAppModalWrite: 'Main app firmware only',
     modeAppTableProtected: 'Automatic check is skipped in Secure Download mode — make sure this board already uses the matching SteadKey layout.',
@@ -169,9 +167,9 @@ const I18N = {
     pillUf2Ok: 'UF2 direct write & download',
     pillUf2Warn: 'UF2 download & drag',
     waitingStatus: 'Waiting for action…',
-    noOnlineVersion: 'No online build available (try "Local File")',
+    noOnlineVersion: 'No signed release available (try "Local File")',
     noOnlineCombo:
-      'No published build matches this combination yet. You can switch Build Type or use "Local File".',
+      'No published build matches this combination yet. You can switch firmware version or use "Local File".',
     defaultIdentityLabel: 'SteadKey Open-Source Default',
     localHintS3:
       'ESP32-S3: Select app <code>.bin</code> for upgrade mode; for full install select <code>bootloader.bin</code>, <code>partition-table.bin</code>, and app <code>.bin</code>. Accepts unsigned or signed images.',
@@ -306,10 +304,6 @@ const I18N = {
     manageLink: '进入管理',
     flasherRepoLink: '刷机工具仓库',
     githubLink: 'SteadKey 源码',
-    unsignedTitle: '无签名固件 — 仅供测试使用 · 不提供任何安全保证',
-    unsignedDesc:
-      '无签名版本仅用于未开启硬件保护开发板的功能体验与测试。切勿使用无签名固件存放真实凭据、通行密钥或敏感数据，本工具不提供任何安全性或来源真实性保证。',
-    unsignedSub: '使用无签名版本前请务必了解',
     unsignedInline:
       '提醒：无签名版本仅供测试使用，不提供任何安全保证。',
     signedTitle: 'SteadKey 社区签名版 — 安全边界与私钥归属说明',
@@ -337,7 +331,7 @@ const I18N = {
     heroDesc:
       '无需安装 ESP-IDF、Pico SDK 或 Python 环境。选择板型与容量，进入下载模式连接设备，即可在浏览器内直接刷写。',
     step1Title: '选择目标固件',
-    step1Desc: '可选择社区签名版或无签名测试版，也可导入本地镜像文件。',
+    step1Desc: '可选择当前或上一个社区签名发行版，也可导入本地镜像文件。',
     srcOnline: '在线版本',
     srcLocal: '本地导入',
     labelBoard: '开发板 / 芯片',
@@ -351,39 +345,40 @@ const I18N = {
     labelVariant: 'USB 身份变体',
     variantDescDefault: '默认开源 USB 描述符',
     variantDescDisclaimer: '仅供个人测试 · 需确认免责声明',
-    labelSigning: '构建类型',
-    optSignedTitle: 'SteadKey 签名版',
-    optSignedDesc: '社区公钥签名 · 可验证来源与完整性',
-    optSignedUnavailableDesc: '当前变体暂不提供签名版',
-    optUnsignedTitle: '无签名版',
-    optUnsignedDesc: '仅供测试使用 · 不提供安全保证',
     optLocalDesc: '导入自有 .bin / .uf2（支持个人私钥签名版）',
     btnClose: '知道了',
     labelVersion: '固件版本',
+    optLatestTitle: '当前最新版',
+    optPreviousTitle: '上一个发行版',
+    recommended: '推荐',
+    versionUnavailable: '暂无发行版',
+    versionBoardUnavailable: '该板型暂无固件',
+    versionBackupNote: '切换固件版本前请导出加密备份。分区布局一致不代表已存数据格式兼容。',
+    releaseNotes: '发行说明',
     s3ModeLabel: '刷写模式（ESP32-S3）— 请务必看清区别',
     modeFullTitle: '首次全分区刷写（新建/重建分区）',
     modeFullDesc:
-      '一次写入引导程序、分区表和应用固件，建立完整 SteadKey 分区布局。适合全新开发板或之前刷过其他固件的板子。',
-    modeAppTitle: '仅刷应用固件（升级并保留数据）',
+      '写入引导程序、分区表和应用固件。适用于全新板、其他固件或在未启用硬件保护时切换签名密钥/类型。',
+    modeAppTitle: '仅刷应用固件（升级）',
     modeAppDesc:
-      '先核对板上分区布局，只更新主应用固件，保留已存凭据、设置和蓝牙配对。',
+      '先核对分区布局，只更新主应用固件。需确保引导程序签名密钥相同且数据格式兼容。',
     cmpColItem: '对比项',
     cmpColFull: '首次全分区刷写',
     cmpColApp: '仅刷应用固件',
     cmpRowUse: '适用场景',
-    cmpFullUse: '全新开发板、首次刷入 SteadKey、从其他固件迁移，或分区布局不匹配/损坏时。',
-    cmpAppUse: '板子已经是对应容量的 SteadKey 分区布局，只想升级或切换固件版本时。',
+    cmpFullUse: '全新开发板、首次刷入 SteadKey、从其他固件迁移、变更签名密钥/类型，或分区布局不匹配/损坏时。',
+    cmpAppUse: '板子已有对应容量的 SteadKey 分区布局和相同签名密钥，且数据格式兼容时。',
     cmpRowWrite: '写入区域',
     cmpRowTable: '分区布局',
     cmpFullTable: '新建或重写分区布局，适合首次安装或重新初始化。',
     cmpAppTable: '仅自动核对、绝不改写；若布局不一致会直接中止。',
     cmpRowData: '已存数据与配对',
     cmpFullData: '若原布局不同，旧数据无法沿用（需单独清空/重建）；同布局重刷不影响数据位置。',
-    cmpAppData: '完整保留（密码、通行密钥、设置和蓝牙配对都不会被清除）。',
+    cmpAppData: '不擦除凭据、设置和蓝牙配对所在分区；数据格式兼容时可继续使用。',
     modeFullModalSub: '一次写入引导程序、分区表和主应用固件。',
     modeFullModalWhat: '新建或重建完整的 SteadKey 分区布局。',
     modeFullModalWrite: '引导程序、分区表、主应用固件',
-    modeAppModalSub: '仅更新主应用固件，保留全部数据与配对。',
+    modeAppModalSub: '仅更新主应用固件，不擦除数据与配对所在分区。',
     modeAppModalWhat: '只覆盖主应用固件，不动引导程序、已存凭据、设置和蓝牙配对。',
     modeAppModalWrite: '仅主应用固件',
     modeAppTableProtected: '安全下载模式下无法自动核对分区布局，请确认开发板已是对应的 SteadKey 布局。',
@@ -433,8 +428,8 @@ const I18N = {
     pillUf2Ok: '支持 UF2 直写与下载',
     pillUf2Warn: '支持 UF2 下载拖入',
     waitingStatus: '等待操作…',
-    noOnlineVersion: '暂无可用在线固件（可切换构建类型或「本地导入」）',
-    noOnlineCombo: '当前组合暂无在线发布产物，可切换「构建类型」或切至「本地导入」。',
+    noOnlineVersion: '暂无可用在线签名固件（可尝试「本地导入」）',
+    noOnlineCombo: '当前组合暂无在线发行固件，可切换版本或「本地导入」。',
     defaultIdentityLabel: 'SteadKey 开源默认身份',
     localHintS3:
       'ESP32-S3：升级模式选择应用 <code>.bin</code>；首次全分区刷写请同时选择 <code>bootloader.bin</code>、<code>partition-table.bin</code>和应用 <code>.bin</code>。支持未签名或已签名镜像。',
@@ -588,7 +583,7 @@ const state = {
   flashMiB: 4,
   identity: 'steadkey',
   lastSafeIdentity: 'steadkey',
-  signing: 'signed',
+  releaseSlot: 'latest',
   version: '',
   s3Mode: 'app_only',
   baudPref: savedBaudPref,
@@ -620,16 +615,8 @@ function identityConfirmed(id) {
   return !identityNeedsDisclaimer(id) || state.confirmedDisclaimers.has(id);
 }
 
-function hasBuildsFor(board, flashMiB, identity, signed) {
-  return state.manifest.releases.some(r =>
-    r.builds.some(
-      b =>
-        b.board === board &&
-        Number(b.flash_mib) === Number(flashMiB) &&
-        b.identity === identity &&
-        Boolean(b.signed) === Boolean(signed),
-    ),
-  );
+function onlineChoices() {
+  return onlineReleaseChoices(state.manifest, { board: state.board, flashMiB: state.flashMiB, identity: state.identity });
 }
 
 function isEffectiveSigned() {
@@ -637,7 +624,7 @@ function isEffectiveSigned() {
     if (state.board === 'rp2350-zero') return Boolean(state.localVerify?.signed);
     return Boolean(state.localS3Plan?.appInspect?.details.hasSignatureSector);
   }
-  return state.signing === 'signed';
+  return true;
 }
 
 function communityKeyDigestForBoard(board = state.board) {
@@ -702,15 +689,6 @@ function openInfoModal(kind) {
       list.appendChild(row);
     }
     content.appendChild(list);
-  } else if (kind === 'unsigned') {
-    badge.textContent = '!';
-    badge.className = 'modal-badge is-warn';
-    title.textContent = t('unsignedTitle');
-    sub.textContent = t('unsignedSub');
-    const box = document.createElement('div');
-    box.className = 'info-modal-warn-box';
-    box.innerHTML = t('unsignedDesc');
-    content.appendChild(box);
   } else {
     badge.textContent = '?';
     badge.className = 'modal-badge is-help';
@@ -783,10 +761,7 @@ function renderInlineUnsignedNote() {
     $('unsigned-inline-note').hidden = !v || v.signed;
     return;
   }
-  const showUnsigned =
-    state.signing === 'unsigned' ||
-    !hasBuildsFor(state.board, state.flashMiB, state.identity, true);
-  $('unsigned-inline-note').hidden = !showUnsigned;
+  $('unsigned-inline-note').hidden = true;
 }
 
 function openDisclaimerModal(identityId) {
@@ -951,7 +926,7 @@ function renderFlashCards() {
   }
 }
 
-function renderVariantAndSigningCards() {
+function renderVariantAndReleaseCards() {
   const ids = state.manifest.identities.length
     ? state.manifest.identities
     : [{ id: 'steadkey', label: t('defaultIdentityLabel'), requires_disclaimer: false }];
@@ -1014,51 +989,26 @@ function renderVariantAndSigningCards() {
     ack.hidden = true;
   }
 
-  // Signing cards availability
-  const signedAvailable = hasBuildsFor(state.board, state.flashMiB, state.identity, true);
-  const unsignedAvailable = hasBuildsFor(state.board, state.flashMiB, state.identity, false);
-  const hasAnyRelease = state.manifest.releases.length > 0;
-
-  if (state.source === 'manifest') {
-    if (state.signing === 'signed' && !signedAvailable && unsignedAvailable) state.signing = 'unsigned';
-    else if (state.signing === 'unsigned' && !unsignedAvailable && signedAvailable) state.signing = 'signed';
+  const choices = onlineChoices();
+  const slots = ['latest', 'previous'];
+  for (const [i, slot] of slots.entries()) {
+    const card = $('card-' + slot);
+    const radio = card.querySelector('input');
+    const choice = choices[i];
+    radio.disabled = !choice?.match;
+    card.classList.toggle('is-disabled', radio.disabled);
+    radio.checked = state.source === 'manifest' && state.releaseSlot === slot;
+    const text = choice?.match
+      ? formatCompactBuildMeta(choice.match)
+      : choice ? `${choice.release.version} · ${t('versionBoardUnavailable')}` : t('versionUnavailable');
+    $('meta-' + slot).textContent = text;
   }
-
-  const cardSigned = $('card-signed');
-  const cardUnsigned = $('card-unsigned');
-  const cardLocal = $('card-local');
-  const radioSigned = cardSigned.querySelector('input[value="signed"]');
-  const radioUnsigned = cardUnsigned.querySelector('input[value="unsigned"]');
-  const radioLocal = cardLocal?.querySelector('input[value="local"]');
-
-  const signedDisabled = state.source === 'manifest' && hasAnyRelease && !signedAvailable;
-  const unsignedDisabled = state.source === 'manifest' && hasAnyRelease && !unsignedAvailable;
-
-  radioSigned.disabled = signedDisabled;
-  radioUnsigned.disabled = unsignedDisabled;
-  cardSigned.classList.toggle('is-disabled', signedDisabled);
-  cardUnsigned.classList.toggle('is-disabled', unsignedDisabled);
-
-  radioSigned.checked = state.source === 'manifest' && state.signing === 'signed';
-  radioUnsigned.checked = state.source === 'manifest' && state.signing === 'unsigned';
-  if (radioLocal) radioLocal.checked = state.source === 'local';
-
-  cardSigned.querySelector('.mode-desc').textContent = signedDisabled
-    ? t('optSignedUnavailableDesc')
-    : t('optSignedDesc');
-
-  // Always pick the latest matching release automatically (no version selector)
-  const wantSigned = state.signing === 'signed';
-  const matchingReleases = state.manifest.releases.filter(r =>
-    r.builds.some(
-      b =>
-        b.board === state.board &&
-        Number(b.flash_mib) === state.flashMiB &&
-        b.identity === state.identity &&
-        Boolean(b.signed) === wantSigned,
-    ),
-  );
-  state.version = matchingReleases.length ? matchingReleases[0].version : '';
+  $('card-local').querySelector('input').checked = state.source === 'local';
+  const selected = choices[slots.indexOf(state.releaseSlot)];
+  state.version = selected?.match ? selected.release.version : '';
+  const notesLink = $('release-notes-link');
+  notesLink.hidden = !state.version;
+  if (state.version) notesLink.href = 'https://github.com/zhiyi7/steadkey/releases/tag/' + encodeURIComponent(state.version);
 }
 
 function renderManifestNotice() {
@@ -1088,46 +1038,9 @@ function formatCompactBuildMeta(found) {
   return [release.version, commitPart, datePart, filesPart].filter(Boolean).join(' · ');
 }
 
-function findLatestForSigning(signed) {
-  const rel = state.manifest.releases.find(r =>
-    r.builds.some(
-      b =>
-        b.board === state.board &&
-        Number(b.flash_mib) === state.flashMiB &&
-        b.identity === state.identity &&
-        Boolean(b.signed) === Boolean(signed),
-    ),
-  );
-  if (!rel) return null;
-  return findManifestBuild(state.manifest, {
-    board: state.board,
-    flashMiB: state.flashMiB,
-    identity: state.identity,
-    version: rel.version,
-    signed,
-  });
-}
-
 function renderManifestMeta() {
-  const signedFound = findLatestForSigning(true);
-  const unsignedFound = findLatestForSigning(false);
-
-  const metaSigned = $('meta-signed');
-  const metaUnsigned = $('meta-unsigned');
-  if (metaSigned) {
-    const txt = formatCompactBuildMeta(signedFound);
-    metaSigned.textContent = txt;
-    metaSigned.hidden = !txt;
-  }
-  if (metaUnsigned) {
-    const txt = formatCompactBuildMeta(unsignedFound);
-    metaUnsigned.textContent = txt;
-    metaUnsigned.hidden = !txt;
-  }
-
-  // Only show the fallback box below if no build matches at all
   const box = $('manifest-meta');
-  if (!signedFound && !unsignedFound) {
+  if (!state.version) {
     box.className = 'firmware-meta';
     box.textContent = t('noOnlineCombo');
     box.hidden = false;
@@ -1420,12 +1333,8 @@ function renderVerifyStatus() {
     return;
   }
 
-  // Online mode
-  if (sbActive && state.signing !== 'signed') {
-    setVerifyStatus(t('verifyRejectUnsignedOnSb'), 'error');
-    return;
-  }
-  if (state.signing === 'signed' && hasBuildsFor(state.board, state.flashMiB, state.identity, true)) {
+  // Online mode is always community-signed.
+  if (state.version) {
     setVerifyStatus(
       isRp ? t('verifyPassRpSigTitle')(true) : t('verifyPassSigTitle')(true),
       'ok',
@@ -1541,9 +1450,6 @@ function renderLocalMeta() {
 function activeFirmwareReady() {
   if (state.source === 'manifest') {
     if (!identityConfirmed(state.identity)) return false;
-    if (state.board === 'esp32-s3' && state.s3Session?.security?.secureBoot && state.signing !== 'signed') {
-      return false;
-    }
     return Boolean(
       state.version &&
         findManifestBuild(state.manifest, {
@@ -1551,7 +1457,7 @@ function activeFirmwareReady() {
           flashMiB: state.flashMiB,
           identity: state.identity,
           version: state.version,
-          signed: state.signing === 'signed',
+          signed: true,
         }),
     );
   }
@@ -1660,7 +1566,7 @@ function renderSummaryAndButtons() {
       ? state.lang === 'zh'
         ? '本地文件'
         : 'Local File'
-      : localizedLabel(getIdentityMeta(state.identity), state.identity);
+      : [localizedLabel(getIdentityMeta(state.identity), state.identity), state.version].filter(Boolean).join(' · ');
 
   if (s3FlashMismatch) {
     $('flash-summary').textContent = t('summaryMismatch')(state.s3Session.detectedFlashMiB, state.flashMiB);
@@ -1701,7 +1607,7 @@ function refreshAll() {
   updateBrowserBadge();
   renderBoardCards();
   renderFlashCards();
-  renderVariantAndSigningCards();
+  renderVariantAndReleaseCards();
   renderInlineUnsignedNote();
   renderManifestNotice();
   renderManifestMeta();
@@ -1923,7 +1829,7 @@ async function resolveS3Segments() {
     flashMiB: state.flashMiB,
     identity: state.identity,
     version: state.version,
-    signed: state.signing === 'signed',
+    signed: true,
   });
   if (!found) throw new Error('Matching firmware entry not found');
   const files = state.s3Mode === 'full' ? found.build.files : found.build.files.filter(f => f.role === 'app');
@@ -1959,14 +1865,14 @@ async function resolveUf2Payload() {
     flashMiB: state.flashMiB,
     identity: state.identity,
     version: state.version,
-    signed: state.signing === 'signed',
+    signed: true,
   });
   const uf2Meta = found?.build.files?.find(f => f.role === 'uf2' || f.url?.endsWith('.uf2'));
   if (!uf2Meta) throw new Error('UF2 file missing in manifest');
   const data = await fetchManifestAsset(uf2Meta);
   const check = inspectUf2(data);
   if (!check.ok) throw new Error(check.reason);
-  if (found.build.signed) {
+  {
     setProgress(true, 10, t('stageVerifyImage'));
     const sig = await verifyRp2350Uf2Signature(check.payload, {
       expectedBootkeyHash: COMMUNITY_RP2350_BOOTKEY_HASH,
@@ -1985,7 +1891,7 @@ async function resolveUf2Payload() {
 async function flashS3() {
   const layout = s3FlashLayout(state.flashMiB);
   const segments = await resolveS3Segments();
-  const expectCommunityKey = state.source === 'manifest' && state.signing === 'signed';
+  const expectCommunityKey = state.source === 'manifest';
   const requireSigned = Boolean(state.s3Session?.security?.secureBoot);
 
   // Full in-browser verification BEFORE touching flash
@@ -2253,14 +2159,14 @@ function bindEvents() {
     });
   });
 
-  document.querySelectorAll('input[name="signing"]').forEach(r => {
+  document.querySelectorAll('input[name="release"]').forEach(r => {
     r.addEventListener('change', e => {
       if (!e.target.checked) return;
       if (e.target.value === 'local') {
         state.source = 'local';
       } else {
         state.source = 'manifest';
-        state.signing = e.target.value === 'unsigned' ? 'unsigned' : 'signed';
+        state.releaseSlot = e.target.value;
       }
       $('confirm-check').checked = false;
       refreshAll();
@@ -2281,7 +2187,6 @@ function bindEvents() {
     });
   };
   stopAndOpen('btn-info-signed', 'signed');
-  stopAndOpen('btn-info-unsigned', 'unsigned');
   stopAndOpen('btn-info-mode-full', 'mode-full');
   stopAndOpen('btn-info-mode-app', 'mode-app');
 
